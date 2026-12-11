@@ -658,8 +658,10 @@ Versions:
                             if leave.request_date_to_period == 'am':
                                 total_days -= 0.5
                         days = max(0, total_days)
-                    else:
+                    elif leave.employee_id.sudo().is_fully_flexible or not calendar.hours_per_day:
                         days = hours / 24
+                    else:
+                        days = hours / calendar.hours_per_day
                 elif leave.leave_type_request_unit == 'day' and check_leave_type:
                     # list of tuples (day, hours)
                     work_time_per_day_list = work_time_per_day_mapped[leave.date_from, leave.date_to, leave.holiday_status_id.include_public_holidays_in_duration, calendar][leave.employee_id.id]
@@ -990,9 +992,11 @@ Versions:
         if not self.env.context.get('leave_fast_create'):
             employee = self.env['hr.employee'].browse(employee_id) or self.employee_id
             if 'date_from' in values:
-                values['request_date_from'] = datetime.date(values['date_from'].astimezone(pytz.timezone(employee.tz)))
+                date_from = fields.Datetime.to_datetime(values['date_from'])
+                values['request_date_from'] = date_from.astimezone(pytz.timezone(employee.tz)).date()
             if 'date_to' in values:
-                values['request_date_to'] = datetime.date(values['date_to'].astimezone(pytz.timezone(employee.tz)))
+                date_to = fields.Datetime.to_datetime(values['date_to'])
+                values['request_date_to'] = date_to.astimezone(pytz.timezone(employee.tz)).date()
         result = super().write(values)
 
         # If the dates of a validated leave were changed, amend the resource calendar leave dates
@@ -1639,8 +1643,12 @@ is approved, validated or refused.')
 
     def _track_subtype(self, init_values):
         if 'state' in init_values and self.state == 'validate':
-            leave_notif_subtype = self.holiday_status_id.leave_notif_subtype_id
-            return leave_notif_subtype or self.env.ref('hr_holidays.mt_leave')
+            leave_notif_subtype = (
+                self.holiday_status_id.leave_notif_subtype_id
+                or self.env.ref('hr_holidays.mt_leave', raise_if_not_found=False)
+            )
+            if leave_notif_subtype:
+                return leave_notif_subtype
         return super()._track_subtype(init_values)
 
     def message_subscribe(self, partner_ids=None, subtype_ids=None):
