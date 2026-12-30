@@ -1,4 +1,6 @@
 import json
+import requests
+
 from base64 import b64encode
 from contextlib import contextmanager
 from requests import PreparedRequest, Response, Session
@@ -568,6 +570,28 @@ class TestPdpMessage(TestL10nFrPdpCommon, TestAccountMoveSendCommon):
                 self.assertNotIn('Failed to process incoming response', move.message_ids[0].body)
                 self.assertNotIn('PA Status:</strong> Error', move.message_ids[0].body)
 
+    def test_pdp_ppf_responses_do_not_set_pa_status(self):
+        move = self._create_french_invoice()
+        move.action_post()
+        move.peppol_message_uuid = FAKE_UUID[0]
+        move.peppol_move_state = 'done'
+
+        # The PPF responses do not come from the customer
+        self.env['account.peppol.response'].create([
+            {'move_id': move.id, 'pdp_flow_number': '6', 'response_code': 'AB', 'peppol_state': 'done'},
+            {'move_id': move.id, 'pdp_flow_number': '1', 'response_code': 'AP', 'peppol_state': 'done'},
+            {'move_id': move.id, 'pdp_flow_number': '10', 'response_code': 'AP', 'peppol_state': 'done'},
+        ])
+        self.assertEqual(move.peppol_move_state, 'done')
+
+        # The regular Peppol responses have no flow number
+        self.env['account.peppol.response'].create({'move_id': move.id, 'response_code': 'AP', 'peppol_state': 'done'})
+        self.assertEqual(move.peppol_move_state, 'AP')
+
+        # The customer platform rejects the invoice (with flow 2)
+        self.env['account.peppol.response'].create({'move_id': move.id, 'pdp_flow_number': '2', 'response_code': 'RE', 'peppol_state': 'done'})
+        self.assertEqual(move.peppol_move_state, 'RE')
+
     def test_pdp_send_invalid_edi_user(self):
         # an invalid edi user should not be able to send invoices via pdp
         self.env.company.account_peppol_proxy_state = 'rejected'
@@ -748,6 +772,29 @@ class TestPdpMessage(TestL10nFrPdpCommon, TestAccountMoveSendCommon):
                     }
                 }})
         self.assertFalse(move.pdp_lifecycle_residual)
+
+    def test_paid_lifecycle_down_payment_tax_base(self):
+        tax = self.env['account.chart.template'].ref('tva_acq_specifique')
+        move = self._create_french_invoice(invoice_line_ids=[
+            Command.create({'product_id': self.product_a.id, 'price_unit': 1000.0, 'tax_ids': [Command.set(tax.ids)]}),
+            Command.create({
+                'name': 'Down payment',
+                'price_unit': 300.0,
+                'quantity': -1.0,
+                'tax_ids': [Command.set(tax.ids)],
+                'extra_tax_data': {
+                    'quantity': -1.0,
+                    'discount': 0.0,
+                    'price_unit': 300.0,
+                    'currency_id': self.env.company.currency_id.id,
+                    'manual_tax_amounts': {str(tax.id): {'base_amount': -300.01, 'base_amount_currency': -300.01}},
+                },
+            }),
+        ])
+        self.assertEqual(move.amount_total, 759.5)
+        self.assertEqual(self.env['pdp.response.wizard']._get_payments_data_fully_paid(move), [
+            {'amount_changed': False, 'type_code': 'MEN', 'amount': '759.50', 'currency': 'EUR', 'tax_percent': '8.50'},
+        ])
 
     def test_paid_lifecycle_fully_paid_credit_note(self):
         invoice = self._create_french_invoice()
@@ -1351,3 +1398,65 @@ class TestPdpMessageFacturX(TestPdpMessage):
             'peppol_move_state': 'done',
             'peppol_is_sent': True,
         }])
+
+    def test_pdp_import_flow1_500_and_501(self):
+        move = self._create_french_invoice()
+        move.action_post()
+        move.peppol_message_uuid = FAKE_UUID[0]
+        move.peppol_move_state = 'done'
+
+        self.proxy_user._pdp_import_tax_extract(
+            FAKE_UUID[1],
+            {
+                "filename": "",
+                "enc_key": "",
+                "document": "",
+                "state": "done",
+                "error": False,
+                "direction": "outgoing",
+                "document_type": "Invoice",
+                "flow_id": "FFE0111A_PPF262_PPF2620111000000000060018",
+                "flow_number": "1",
+                "ref_status_code": False,
+                "origin_ref_status_code": False,
+                "origin_ppf_message_uuid": "e92b25f7-f0ba-4e1b-91af-83ce90b31b03",
+                "origin_peppol_message_uuid": FAKE_UUID[0],
+                "origin_peppol_lifecycle_uuid": False,
+            },
+            move,
+        )
+
+        ProxyUser = self.env['account_edi_proxy_client.user'].with_context(
+            tracking_disable=False, mail_notrack=False,
+        )
+
+        cdv_500 = file_open(f'{FILE_PATH}/cdv_500.xml', mode='rb').read()
+        with patch.object(requests.sessions.Session, 'send', self._get_ppf_document_request_handler(FAKE_UUID[0], cdv_500)):
+            ProxyUser._cron_pdp_get_regulatory_documents()
+
+        self.assertRecordValues(move.peppol_response_ids, [{
+            'peppol_state': 'done',
+            'pdp_flow_number': '1',
+            'response_code': 'AB',
+            'pdp_ppf_state': False,
+            'move_id': move.id,
+        }])
+
+        self.assertEqual(move.pdp_ppf_move_state, 'sent')
+        messages_before_501 = move.message_ids
+        responses_before_501 = move.peppol_response_ids
+
+        cdv_501 = file_open(f'{FILE_PATH}/cdv_501.xml', mode='rb').read()
+        with patch.object(requests.sessions.Session, 'send', self._get_ppf_document_request_handler(FAKE_UUID[0], cdv_501)):
+            ProxyUser._cron_pdp_get_regulatory_documents()
+
+        self.assertRecordValues(move.peppol_response_ids - responses_before_501, [{
+            'peppol_state': 'done',
+            'pdp_flow_number': '1',
+            'response_code': 'RE',
+            'pdp_ppf_state': False,
+            'move_id': move.id,
+        }])
+
+        self.assertEqual(move.pdp_ppf_move_state, 'sent')  # unchanged
+        self.assertFalse(move.message_ids - messages_before_501)  # unchanged

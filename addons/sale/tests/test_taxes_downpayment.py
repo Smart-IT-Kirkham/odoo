@@ -1269,6 +1269,22 @@ class TestTaxesDownPaymentSale(TestTaxCommonSale, TestTaxesDownPayment):
             {'balance': 240.0},
         ])
 
+    def test_downpayment_fixed_amount_with_mixed_early_payment_discount(self):
+        """
+        Test that a fixed amount down payment invoice is of that amount when the payment term
+        always reduces the tax by its early payment discount
+        """
+        payment_term = self.env.ref('account.account_payment_term_30days_early_discount')
+        payment_term.early_pay_discount_computation = 'mixed'
+        so = self._create_sale_order_one_line(product_id=self.product_a, payment_term_id=payment_term)
+
+        dp_invoice = self._create_down_payment_invoice(so, 'fixed', 114.70)
+        self.assertRecordValues(dp_invoice, [{
+            'amount_untaxed': 100.0,
+            'amount_tax': 14.70,
+            'amount_total': 114.70,
+        }])
+
     def _test_unit_price_sync_in_down_payment_with_distributed_rounding(self, line_a_values, line_b_values, line_c_values):
         """
         Test that the unit price is based on the final subtotal when the subtotal is adapted
@@ -1324,3 +1340,62 @@ class TestTaxesDownPaymentSale(TestTaxCommonSale, TestTaxesDownPayment):
             {'product_uom_qty': 3.0, 'price_unit': 18.362811},
             {'product_uom_qty': 4.0, 'price_unit': 10.872717},
         )
+
+    def test_downpayment_invoiced_qty_changes_despite_exchange_rate_change(self):
+        """Tests if the invoiced qty field of the down payment SOL changes properly
+        when enough time has passed between the down payment invoice and final invoice
+        to have a different currency exchange rate at those two points in time
+        """
+        product = self.company_data['product_order_cost']
+        tax_15 = self.percent_tax(15.0)
+
+        with freeze_time('2016-01-01'):
+            self.foreign_currency_pricelist.currency_id = self.other_currency
+            so = self.env['sale.order'].create({
+                'partner_id': self.partner_a.id,
+                'currency_id': self.other_currency.id,
+                'pricelist_id': self.foreign_currency_pricelist.id,
+                'order_line': [
+                    Command.create({
+                        'product_id': product.id,
+                        'price_unit': 1200.0,
+                        'tax_ids': [Command.set(tax_15.ids)],
+                    }),
+                ],
+            })
+            so.action_confirm()
+
+            # Down payment invoice at rate 3.0.
+            wizard = (
+                self.env['sale.advance.payment.inv']
+                .with_context(active_model=so._name, active_ids=so.ids)
+                .create({
+                    'advance_payment_method': 'percentage',
+                    'amount': 30,
+                })
+            )
+            action_values = wizard.create_invoices()
+            dp_invoice = self.env['account.move'].browse(action_values['res_id'])
+            dp_invoice.action_post()
+
+        so_dp_line = so.order_line.filtered(lambda line: line.is_downpayment and not line.display_type)
+        dp_invoice_dp_line = dp_invoice.invoice_line_ids.filtered(lambda line: line.display_type == 'product')
+        self.assertEqual(dp_invoice_dp_line.currency_rate, 3.0)
+        self.assertEqual(so_dp_line.qty_invoiced, 1.0)
+
+        # Final invoice at rate 2.0.
+        with freeze_time('2017-01-01'):
+            wizard = (
+                self.env['sale.advance.payment.inv']
+                .with_context(active_model=so._name, active_ids=so.ids)
+                .create({'advance_payment_method': 'delivered'})
+            )
+            action_values = wizard.create_invoices()
+            final_invoice = self.env['account.move'].browse(action_values['res_id'])
+            final_invoice.action_post()
+
+        final_invoice_dp_line = final_invoice.invoice_line_ids.filtered(
+            lambda line: line.is_downpayment and line.display_type == 'product'
+        )
+        self.assertEqual(final_invoice_dp_line.currency_rate, 2.0)
+        self.assertFalse(so_dp_line.qty_invoiced)

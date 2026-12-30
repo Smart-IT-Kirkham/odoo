@@ -9,7 +9,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo Server 18.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-06-12 17:37+0000\n"
+"POT-Creation-Date: 2026-12-24 17:37+0000\n"
 "PO-Revision-Date: 2026-12-04 20:35+0000\n"
 "Last-Translator: \"Noemi Pla Garcia (nopl)\" <nopl@odoo.com>\n"
 "Language-Team: Spanish <https://translate.odoo.com/projects/odoo-19/"
@@ -561,10 +561,8 @@ msgstr "Ya se ha aplicado este código promocional."
 #: code:addons/sale_loyalty/models/sale_order.py:0
 msgid ""
 "To take advantage of this offer, your order must include at least %(amount)s "
-"%(currency)s of the eligible products."
+"of the eligible products."
 msgstr ""
-"Para aprovechar esta oferta, tu pedido debe incluir al menos %(amount)s %"
-"(currency)s de los productos elegibles."
 
 #. module: sale_loyalty
 #: model_terms:ir.ui.view,arch_db:sale_loyalty.sale_order_view_form_inherit_sale_loyalty
@@ -588,7 +586,8 @@ msgstr "Utilizado:"
 #. odoo-python
 #: code:addons/sale_loyalty/models/sale_order.py:0
 msgid "You don't have the required product quantities on your sales order."
-msgstr "No tienes las cantidades de productos necesarias en tu pedido de venta."
+msgstr ""
+"No tienes las cantidades de productos necesarias en tu pedido de venta."
 
 #. module: sale_loyalty
 #: model_terms:ir.ui.view,arch_db:sale_loyalty.sale_purchased_gift_card
@@ -599,11 +598,15 @@ msgstr ""
 "A continuación encontrará su código de tarjeta de regalo. Se ha enviado un "
 "correo electrónico con él. Puede utilizarlo ahora mismo."
 
-#. module: sale_loyalty
-#. odoo-python
-#: code:addons/sale_loyalty/models/sale_order.py:0
-msgid "order_id"
-msgstr "order_id"
+#~ msgid ""
+#~ "To take advantage of this offer, your order must include at least %"
+#~ "(amount)s %(currency)s of the eligible products."
+#~ msgstr ""
+#~ "Para aprovechar esta oferta, tu pedido debe incluir al menos %(amount)s %"
+#~ "(currency)s de los productos elegibles."
+
+#~ msgid "order_id"
+#~ msgstr "order_id"
 
 #~ msgid ""
 #~ "A minimum of %(amount)s %(currency)s should be purchased to get the reward"

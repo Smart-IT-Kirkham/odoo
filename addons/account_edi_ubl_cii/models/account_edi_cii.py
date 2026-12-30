@@ -44,13 +44,11 @@ class AccountEdiCii(models.AbstractModel):
         self._cii_extract_early_pay_discount_lines(vals)
 
         # [BR-IC-11] An intra-community supply needs a delivery date (BT-72) or an invoicing period (BG-14).
-        # The invoicing period is only exported when every line has a start and an end date: it then goes from the
-        # earliest start to the latest end, so that it contains every line period (PEPPOL-EN16931-R110/R111), and
-        # the delivery date is not needed. The due date is never used: it is a payment deadline, not a period end.
-        line_periods = [(base_line.get('deferred_start_date'), base_line.get('deferred_end_date')) for base_line in vals['base_lines']]
-        if line_periods and all(start_date and end_date for start_date, end_date in line_periods):
-            start_dates, end_dates = zip(*line_periods)
-            self._cii_add_values_billing_dates(vals, min(start_dates), max(end_dates))
+        # When every line has a period, the invoicing period is exported and the delivery date is not needed.
+        # The due date is never used: it is a payment deadline, not a period end.
+        start_date, end_date = self._get_invoice_period_dates(vals['base_lines'])
+        if start_date or end_date:
+            self._cii_add_values_billing_dates(vals, start_date, end_date)
             self._cii_add_values_delivery_date(vals, None)
         else:
             self._cii_add_values_billing_dates(vals, None, None)
@@ -606,7 +604,7 @@ class AccountEdiCii(models.AbstractModel):
         legal_organization_values = self._cii_get_partner_legal_organization_values(vals, commercial_partner)
         buyer_vat = customer.vat if not self._cii_is_vat_void(customer.vat) else None
         return self._cii_get_partner_trade_party_node(vals, {
-            'gln': customer.peppol_endpoint if customer.peppol_eas == '0088' else None,
+            'gln': commercial_partner.peppol_endpoint if commercial_partner.peppol_eas == '0088' else None,
             'name': commercial_partner.name,
             **legal_organization_values,
             'contact_values': {
@@ -636,9 +634,13 @@ class AccountEdiCii(models.AbstractModel):
 
     def _cii_get_ship_to_trade_party_node(self, vals):
         partner_shipping = vals['partner_shipping']
+        if partner_shipping.name:
+            name = partner_shipping.display_name
+        else:
+            name = partner_shipping.commercial_partner_id.display_name
         return self._cii_get_partner_trade_party_node(vals, {
             'gln': 'global_location_number' in partner_shipping._fields and partner_shipping.global_location_number,
-            'name': partner_shipping.name,
+            'name': name,
             'partner_specified_legal_organization': False,
             'partner_specified_legal_organization_scheme': None,
             'contact_values': {
@@ -1554,6 +1556,8 @@ class AccountEdiCii(models.AbstractModel):
         self._import_invoice_post_processing(collected_values)
 
     def _cii_import_invoice(self, invoice, file_data, new=False):
+        if invoice.invoice_line_ids:
+            return invoice._reason_cannot_decode_has_invoice_lines()
 
         collected_values = self._import_cii_init_collected_values(invoice, file_data)
 

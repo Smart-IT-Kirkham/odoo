@@ -185,7 +185,7 @@ class StockPicking(models.Model):
     def action_cancel(self):
         res = super().action_cancel()
         for picking in self:
-            if picking.batch_id and any(picking.state != 'cancel' for picking in picking.batch_id.picking_ids):
+            if picking.batch_id and any(picking.state != 'cancel' for picking in picking.batch_id.sudo().picking_ids):
                 picking.batch_id = None
         return res
 
@@ -193,6 +193,10 @@ class StockPicking(models.Model):
         if len(self.batch_id) == 1 and len(self) == (len(self.batch_id.picking_ids) - len(self.env.context.get('pickings_to_detach', []))):
             return False
         return super()._should_show_transfers()
+
+    def _filter_pickings_for_new_moves(self):
+        """ New moves must not be added to a wave picking"""
+        return super()._filter_pickings_for_new_moves().filtered(lambda p: not p.batch_id.sudo().is_wave)
 
     def _find_auto_batch(self):
         self.ensure_one()

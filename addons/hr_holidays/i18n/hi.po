@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Odoo 9.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-04 17:48+0000\n"
+"POT-Creation-Date: 2026-12-24 17:36+0000\n"
 "PO-Revision-Date: 2026-08-04 18:31+0000\n"
 "Last-Translator: Anonymous <noreply@weblate.org>\n"
 "Language-Team: Hindi <https://translate.odoo.com/projects/odoo-19/"
@@ -3239,6 +3239,14 @@ msgstr "सिर्फ़"
 #. module: hr_holidays
 #. odoo-python
 #: code:addons/hr_holidays/models/hr_leave.py:0
+msgid ""
+"Only %(hours)s hours are left to take off on %(date)s, according to the "
+"working schedule."
+msgstr ""
+
+#. module: hr_holidays
+#. odoo-python
+#: code:addons/hr_holidays/models/hr_leave.py:0
 msgid "Only a Time Off Officer/Manager can approve a leave."
 msgstr "सिर्फ़ छुट्टी अधिकारी/मैनेजर ही छुट्टी को मंज़ूर कर सकते हैं।"
 
@@ -5369,12 +5377,6 @@ msgstr "घंटे"
 
 #. module: hr_holidays
 #. odoo-python
-#: code:addons/hr_holidays/models/hr_leave_accrual_plan.py:0
-msgid "id"
-msgstr "आईडी"
-
-#. module: hr_holidays
-#. odoo-python
 #: code:addons/hr_holidays/models/hr_leave_type.py:0
 msgid ""
 "leaves of type 'Worked Time' should be always eligible for accrual rate."
@@ -5517,6 +5519,9 @@ msgstr "मान्य"
 #: code:addons/hr_holidays/static/src/components/accrual_level/accrual_levels.js:0
 msgid "year(s)"
 msgstr ""
+
+#~ msgid "id"
+#~ msgstr "आईडी"
 
 #~ msgid ""
 #~ "If checked, users request can exceed the allocated days and balance can "
